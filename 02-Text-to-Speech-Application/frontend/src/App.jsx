@@ -2,8 +2,13 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import "./App.css";
 
+// const API_BASE_URL = (
+//   import.meta.env.VITE_TTS_API_URL || "http://localhost:8082"
+// ).replace(/\/$/, "");
+//ready for render deployment
 const API_BASE_URL = (
-  import.meta.env.VITE_TTS_API_URL || "http://localhost:8082"
+  import.meta.env.VITE_TTS_API_URL ||
+  (import.meta.env.DEV ? "http://localhost:8082" : "")
 ).replace(/\/$/, "");
 
 const LANGUAGES = [

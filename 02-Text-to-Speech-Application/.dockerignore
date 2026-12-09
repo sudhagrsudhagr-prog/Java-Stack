@@ -1,0 +1,12 @@
+
+.git
+**/.git
+**/node_modules/
+**/dist/
+**/target/
+**/.vscode/
+**/.idea/
+**/*.log
+**/generated-audio/
+.env
+**/.env
