@@ -1,2 +1,17 @@
 *.class
 .vscode/
+
+# Node.js dependencies and build files
+**/node_modules/
+**/dist/
+
+# Java build files
+**/target/
+
+# Environment and secret files
+.env
+.env.*
+!.env.example
+
+# Generated audio
+**/generated-audio/
