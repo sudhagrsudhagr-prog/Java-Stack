@@ -6,17 +6,27 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 public class TtsService {
 
-    // Windows uses the installed executable path. Linux uses the executable
-    // installed on PATH (for example, in a Render Docker image).
+    private static final Logger logger =
+            LoggerFactory.getLogger(TtsService.class);
+
     private static final String ESPEAK_EXECUTABLE = resolveExecutable();
+
+    private final GeminiTtsService geminiTtsService;
+
+    public TtsService(GeminiTtsService geminiTtsService) {
+        this.geminiTtsService = geminiTtsService;
+    }
 
     private static String resolveExecutable() {
         String configuredPath = System.getenv("ESPEAK_NG_PATH");
+
         if (configuredPath != null && !configuredPath.isBlank()) {
             return configuredPath;
         }
@@ -30,12 +40,33 @@ public class TtsService {
                 : "espeak-ng";
     }
 
-    public byte[] generateSpeech(String text, String language, String requestedVoice)
-            throws IOException, InterruptedException {
+    public byte[] generateSpeech(
+            String text,
+            String language,
+            String requestedVoice
+    ) throws IOException, InterruptedException {
 
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("Please enter some text.");
         }
+
+        // Primary provider: Gemini natural AI voice.
+        if (geminiTtsService.isConfigured()) {
+            try {
+                logger.info("Generating speech using Gemini TTS.");
+                return geminiTtsService.generateSpeech(
+                        text, language, requestedVoice
+                );
+            } catch (IOException exception) {
+                logger.warn(
+                        "Gemini TTS failed. Switching to eSpeak fallback. Reason: {}",
+                        exception.getMessage()
+                );
+            }
+        }
+
+        // Fallback provider: existing eSpeak NG implementation.
+        logger.info("Generating speech using eSpeak NG fallback.");
 
         String languageVoice = resolveLanguage(language);
         String voiceVariant = resolveVoiceVariant(requestedVoice);
@@ -45,7 +76,6 @@ public class TtsService {
         Path outputFile = Files.createTempFile("wondervoice-output-", ".wav");
 
         try {
-            // UTF-8 preserves Kannada, Hindi, Gujarati, Marathi and other scripts.
             Files.writeString(inputFile, text, StandardCharsets.UTF_8);
 
             ProcessBuilder processBuilder = new ProcessBuilder(
@@ -54,13 +84,16 @@ public class TtsService {
                     "-f", inputFile.toString(),
                     "-w", outputFile.toString()
             );
+
             processBuilder.redirectErrorStream(true);
 
             Process process = processBuilder.start();
+
             String processOutput = new String(
                     process.getInputStream().readAllBytes(),
                     StandardCharsets.UTF_8
             );
+
             int exitCode = process.waitFor();
 
             if (exitCode != 0) {
@@ -68,7 +101,9 @@ public class TtsService {
             }
 
             if (!Files.exists(outputFile) || Files.size(outputFile) == 0) {
-                throw new IOException("eSpeak NG did not produce an audio file.");
+                throw new IOException(
+                        "eSpeak NG did not produce an audio file."
+                );
             }
 
             return Files.readAllBytes(outputFile);
@@ -100,12 +135,12 @@ public class TtsService {
 
     private String resolveVoiceVariant(String requestedVoice) {
         if (requestedVoice == null || requestedVoice.isBlank()) {
-            throw new IllegalArgumentException("Please select a voice style.");
+            throw new IllegalArgumentException(
+                    "Please select a voice style."
+            );
         }
 
         return switch (requestedVoice.toLowerCase(Locale.ROOT)) {
-            // eSpeak NG voice variants alter pitch/timbre. They are synthetic
-            // presets, not separately recorded human voices.
             case "female" -> "+f3";
             case "male" -> "+m3";
             default -> throw new IllegalArgumentException(
